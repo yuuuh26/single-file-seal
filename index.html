@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0e1518">
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none';"
+  >
+  <title>ファイルひと包み</title>
+  <link rel="manifest" href="./manifest.webmanifest?v=1.0.0-20261230-6">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.0.0-20261230-6">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=1.0.0-20261230-6">
+  <link rel="stylesheet" href="./app.css?v=1.0.0-20261230-6">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <img
+          src="./icons/icon-192.png?v=1.0.0-20261230-6"
+          alt="ファイルひと包み"
+          class="brand-icon"
+          width="36"
+          height="36"
+        >
+        <h1 class="app-title">ファイルひと包み</h1>
+      </div>
+      <button type="button" id="theme-toggle" class="btn btn-small" aria-pressed="false">
+        ライト表示に切替
+      </button>
+    </header>
+
+    <div id="theme-note" class="msg-warn" role="status" hidden></div>
+
+    <section id="readiness-banner" class="banner" data-status="initializing" aria-live="polite">
+      <div class="banner-row">
+        <span id="readiness-text">初回準備を確認しています…</span>
+        <button type="button" id="readiness-retry" class="btn btn-small" hidden>再試行</button>
+      </div>
+    </section>
+
+    <div id="update-banner" class="banner is-warn" role="status" hidden>
+      新しい版が待機中です。現在の操作を終えてすべてのタブを閉じて開き直すと適用されます。
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="処理モード">
+      <button
+        type="button"
+        id="tab-encrypt"
+        class="tab-btn is-active"
+        role="tab"
+        aria-selected="true"
+      >
+        暗号化
+      </button>
+      <button
+        type="button"
+        id="tab-decrypt"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+      >
+        復号
+      </button>
+    </nav>
+
+    <section class="card" aria-label="ファイル操作">
+      <h2 class="section-title">1. ファイルを選ぶ</h2>
+      <div id="drop-zone" class="drop-zone">
+        <input type="file" id="file-input" class="visually-hidden">
+        <button type="button" id="pick-file-btn" class="btn" disabled>ファイルを1つ選ぶ</button>
+        <p class="drop-hint">ここにファイルを1つドロップすることもできます（複数・フォルダ不可）</p>
+      </div>
+
+      <div id="file-error" class="msg-error" role="alert" hidden></div>
+
+      <div id="selected-file-box" class="file-summary" hidden>
+        <div class="file-name-line">
+          選択中：<bdi id="selected-file-name"></bdi>
+        </div>
+        <div id="selected-file-size" class="file-meta-line"></div>
+        <div id="selected-file-tier" class="status-badge is-ok"></div>
+      </div>
+
+      <div id="passphrase-section" hidden>
+        <div class="field">
+          <label id="passphrase-label" for="passphrase-input">パスフレーズ（16文字以上・1行入力）</label>
+          <input
+            type="password"
+            id="passphrase-input"
+            class="text-input"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            data-lpignore="true"
+            data-1p-ignore="true"
+          >
+        </div>
+
+        <div id="confirm-wrap" class="field">
+          <label for="confirm-input">確認用パスフレーズ（もう一度入力）</label>
+          <input
+            type="password"
+            id="confirm-input"
+            class="text-input"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            data-lpignore="true"
+            data-1p-ignore="true"
+          >
+        </div>
+
+        <div id="passphrase-warning" class="msg-warn" role="status" hidden></div>
+        <div id="passphrase-error" class="msg-error" role="alert" hidden></div>
+
+        <div id="encrypt-reminder" class="reminder-box">
+          このアプリ専用の長いパスフレーズを使ってください。忘れると復旧できません。元のファイルは残ります。
+        </div>
+
+        <div class="btn-row">
+          <button type="button" id="run-btn" class="btn btn-primary" disabled>
+            暗号化して検証する
+          </button>
+        </div>
+      </div>
+
+      <div id="running-panel" class="progress-panel" role="status" aria-live="polite" hidden>
+        <div id="running-stage-text">処理中</div>
+        <div class="progress-bar-track" aria-hidden="true">
+          <div class="progress-bar-indeterminate"></div>
+        </div>
+        <button type="button" id="cancel-btn" class="btn btn-danger">取り消す</button>
+      </div>
+
+      <div id="save-panel" class="save-panel" role="region" aria-live="polite" hidden>
+        <h3 id="save-heading" class="save-heading"></h3>
+        <div id="save-decrypt-notice" class="msg-warn" hidden>
+          保存先に暗号化を解いたファイルが残ります
+        </div>
+        <div class="save-meta">
+          <div class="file-name-line">
+            保存候補名：<bdi id="save-name"></bdi>
+          </div>
+          <div id="save-size" class="file-meta-line"></div>
+          <div id="save-name-reasons" class="msg-warn" hidden></div>
+          <p id="save-duplicate-hint" class="save-note"></p>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="download-btn" class="btn btn-primary">ダウンロード</button>
+          <button type="button" id="discard-btn" class="btn">破棄</button>
+        </div>
+      </div>
+
+      <div id="handoff-panel" class="msg-ok" role="status" aria-live="polite" hidden>
+        <span id="handoff-text"></span>
+      </div>
+
+      <div id="error-panel" class="msg-error" role="alert" hidden>
+        <span id="error-text"></span>
+      </div>
+    </section>
+
+    <section id="generator-section" class="card" aria-label="パスワード生成">
+      <h2 class="section-title">パスワード生成（補助機能）</h2>
+      <div class="gen-length-row">
+        <label for="gen-length">桁数（8〜256）</label>
+        <input
+          type="number"
+          id="gen-length"
+          class="text-input gen-length-input"
+          min="8"
+          max="256"
+          step="1"
+          value="24"
+          inputmode="numeric"
+        >
+      </div>
+
+      <div class="gen-grid">
+        <label class="check-row">
+          <input type="checkbox" id="gen-upper" checked>
+          <span>英大文字（A–Z）</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="gen-lower" checked>
+          <span>英小文字（a–z）</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="gen-digits" checked>
+          <span>数字（0–9）</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="gen-symbols">
+          <span>記号（ASCII 32種）</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="gen-exclude-ambiguous">
+          <span>紛らわしい文字を除く（0 O 1 l I）</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="gen-leading4-digits">
+          <span>先頭4文字を数字のみ</span>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" id="gen-run-btn" class="btn">生成</button>
+      </div>
+
+      <div id="gen-warning" class="msg-warn" role="status" hidden></div>
+      <div id="gen-error" class="msg-error" role="alert" hidden></div>
+
+      <div id="gen-output-wrap" class="gen-output-wrap" hidden>
+        <div id="gen-output" class="gen-output" role="status" aria-live="polite"></div>
+        <p class="gen-clipboard-note">
+          生成結果はメモリ上のみで保存されません。コピー後、クリップボードは自動では消えません。
+        </p>
+        <div class="btn-row">
+          <button type="button" id="gen-copy-btn" class="btn" disabled>コピー</button>
+          <button type="button" id="gen-insert-btn" class="btn" disabled>
+            パスフレーズ欄へ入れる
+          </button>
+        </div>
+      </div>
+
+      <div id="gen-feedback" class="feedback-msg" role="status" hidden></div>
+    </section>
+
+    <footer class="card" aria-label="アプリ情報">
+      <h2 class="section-title">このアプリについて</h2>
+      <p id="info-version">Made by YUU ／ v1.0.0</p>
+      <ul class="info-list">
+        <li id="info-readiness">端末内処理のみで動作します（ファイル・パスフレーズの外部送信なし）</li>
+        <li>暗号化形式：YUUSEAL1（Argon2id 64 MiB・反復3・並列1＋AES-256-GCM）</li>
+        <li>中断した場合は保存先を確認し、原本からやり直してください</li>
+        <li>別タブでの同時実行はメモリ予算外です</li>
+        <li>
+          同梱仕様：
+          <a href="./FORMAT.md?v=1.0.0-20261230-6" class="info-link" target="_blank" rel="noopener">
+            形式仕様（YUUSEAL1 / FORMAT.md）
+          </a>
+        </li>
+      </ul>
+
+      <div class="field">
+        <label for="public-url-input">公開URL</label>
+        <div class="url-row">
+          <input
+            type="text"
+            id="public-url-input"
+            class="text-input url-input"
+            value="公開後に設定"
+            readonly
+            disabled
+          >
+          <button type="button" id="public-url-copy-btn" class="btn btn-small" disabled>
+            コピー
+          </button>
+        </div>
+        <div id="public-url-feedback" class="save-note" role="status" hidden></div>
+      </div>
+    </footer>
+  </main>
+
+  <script defer src="./build-meta.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./limits.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./names.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./format.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./crypto.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./verify.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./password-gen.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./state.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./file-io.js?v=1.0.0-20261230-6"></script>
+  <script defer src="./ui.js?v=1.0.0-20261230-6"></script>
+</body>
+</html>
